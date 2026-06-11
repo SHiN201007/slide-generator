@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import puppeteer from "puppeteer";
+import type { Browser } from "puppeteer-core";
 import { PDFDocument } from "pdf-lib";
 import type { AspectRatio } from "@/types";
 import { RATIO_DIMENSIONS } from "@/types";
+
+// Puppeteer のレンダリングに時間がかかるため上限を引き上げ
+export const maxDuration = 60;
 
 interface SlideData {
   name: string;
@@ -17,8 +20,40 @@ interface RequestBody {
 // HTML スライドのネイティブ解像度（ビューポート設定に使用）
 const VIEWPORT = { width: 1920, height: 1080, deviceScaleFactor: 1 };
 
+/**
+ * Vercel 上ではサーバーレス用の軽量 Chromium (@sparticuz/chromium) を、
+ * ローカルではフル版 puppeteer 同梱の Chrome を使用する
+ */
+async function launchBrowser(): Promise<Browser> {
+  if (process.env.VERCEL) {
+    const [{ default: chromium }, { default: puppeteerCore }] = await Promise.all([
+      import("@sparticuz/chromium"),
+      import("puppeteer-core"),
+    ]);
+    return puppeteerCore.launch({
+      args: chromium.args,
+      executablePath: await chromium.executablePath(),
+      headless: true,
+    });
+  }
+
+  const { default: puppeteer } = await import("puppeteer");
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+    ],
+  });
+  // puppeteer 同梱の puppeteer-core とスタンドアロン版でバージョンが異なり
+  // 型が一致しないため、API 互換のあるスタンドアロン版の型にキャストする
+  return browser as unknown as Browser;
+}
+
 export async function POST(request: NextRequest) {
-  let browser;
+  let browser: Browser | undefined;
 
   try {
     const body: RequestBody = await request.json();
@@ -33,16 +68,8 @@ export async function POST(request: NextRequest) {
 
     const dimensions = RATIO_DIMENSIONS[ratio] ?? RATIO_DIMENSIONS["16:9"];
 
-    // Puppeteer 起動
-    browser = await puppeteer.launch({
-      headless: true,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-      ],
-    });
+    // Puppeteer 起動（環境に応じて Chromium を切り替え）
+    browser = await launchBrowser();
 
     const pdfDoc = await PDFDocument.create();
 

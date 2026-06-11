@@ -101,6 +101,27 @@ npm run start
 - Google Fonts などの外部リソースは読み込み完了を待ってから PDF 化されます（最大 10 秒）
 - 一度にエクスポートできるのは最大 100 枚です
 
+## Vercel へのデプロイ
+
+Next.js アプリがリポジトリ直下ではなく `project/` 配下にあるため、**Vercel の Project Settings で Root Directory を `project` に設定する必要があります**。未設定の場合、Vercel が Next.js を検出できず以下のエラーになります。
+
+> No Output Directory named "public" found after the Build completed.
+
+### 設定手順
+
+1. Vercel ダッシュボード → 対象プロジェクト → **Settings** → **Build and Deployment**
+2. **Root Directory** に `project` を入力して保存
+3. 再デプロイ
+
+### PDF 生成（Puppeteer）について
+
+Vercel のサーバーレス環境ではフル版 Chromium が使えないため、`VERCEL` 環境変数の有無で自動的に切り替わります。
+
+- **ローカル**: フル版 `puppeteer` 同梱の Chrome を使用
+- **Vercel**: `puppeteer-core` + `@sparticuz/chromium`（サーバーレス用軽量 Chromium）を使用
+
+API ルートの `maxDuration` は 60 秒に設定しています。スライド枚数が多い場合は Hobby プランの実行時間上限に注意してください。
+
 ## npm スクリプト（`project/` 内で実行）
 
 | コマンド | 説明 |
